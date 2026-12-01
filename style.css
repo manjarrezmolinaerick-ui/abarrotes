@@ -86,6 +86,24 @@ button { cursor: pointer; border: none; background: none; }
 }
 .fecha { display: flex; align-items: center; gap: 8px; color: var(--gris); font-size: 13px; }
 .modal-acciones .btn { white-space: nowrap; }
+.topbar-derecha { display: flex; align-items: center; gap: 14px; }
+.conexion {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--blanco); border: 1px solid var(--linea); color: var(--gris);
+}
+.conexion.ok { background: var(--verde-suave); border-color: transparent; color: var(--verde); }
+.conexion.mal { background: var(--rojo-suave); border-color: transparent; color: var(--rojo); }
+.btn:disabled { opacity: .7; cursor: wait; }
+
+/* Pantalla de carga / error de conexión */
+.pantalla-carga {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: var(--crema); color: var(--gris); text-align: center; padding: 20px;
+}
+.pantalla-carga > i { font-size: 34px; color: var(--verde); }
+.pantalla-carga b { color: var(--tinta); }
 
 /* ================= ESTRUCTURA ================= */
 main { max-width: 1400px; margin: 0 auto; padding: 28px; }
