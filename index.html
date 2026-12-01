@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Abarrotes La Esquina · Control de Stock</title>
+
+  <!-- Tipografía e íconos -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Estilos propios -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO ================= -->
+  <header class="topbar">
+    <div class="marca">
+      <div class="marca-logo"><i class="fa-solid fa-store"></i></div>
+      <div>
+        <h1 id="nombreTienda">Abarrotes La Esquina</h1>
+        <p>Control de stock y punto de venta</p>
+      </div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab activa" data-vista="admin">
+        <i class="fa-solid fa-chart-pie"></i><span>Administración</span>
+      </button>
+      <button class="tab" data-vista="venta">
+        <i class="fa-solid fa-cash-register"></i><span>Punto de venta</span>
+        <b class="tab-badge" id="badgeCarrito" hidden>0</b>
+      </button>
+    </nav>
+
+    <div class="fecha"><i class="fa-regular fa-calendar"></i><span id="fechaHoy"></span></div>
+  </header>
+
+  <main>
+
+    <!-- =====================================================
+         SECCIÓN 1: PANEL DE ADMINISTRACIÓN
+         ===================================================== -->
+    <section id="vista-admin" class="vista activa">
+
+      <div class="encabezado-vista">
+        <div>
+          <h2>Panel de administración</h2>
+          <p>Controla cuánta mercancía sale y cuánta se queda en la tienda.</p>
+        </div>
+        <button class="btn btn-fantasma" id="btnRestaurar">
+          <i class="fa-solid fa-rotate-left"></i> Restaurar ejemplos
+        </button>
+      </div>
+
+      <!-- Indicadores principales -->
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grid-2">
+
+        <!-- Formulario: agregar / editar producto -->
+        <article class="card" id="cardFormulario">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-circle-plus"></i> <span id="tituloForm">Agregar producto</span></h3>
+            <span class="codigo-chip" id="codigoPreview">ABR-000</span>
+          </div>
+
+          <form id="formProducto" autocomplete="off" novalidate>
+            <div class="campo">
+              <span>Ícono del producto</span>
+              <div class="selector-icono" id="selectorIcono"></div>
+              <input type="hidden" id="iconoProducto">
+            </div>
+
+            <div class="form-grid">
+              <label class="campo col-2">
+                <span>Nombre del producto *</span>
+                <input type="text" id="nombreProducto" placeholder="Ej. Arroz blanco" maxlength="40">
+              </label>
+
+              <label class="campo">
+                <span>Marca</span>
+                <input type="text" id="marcaProducto" placeholder="Ej. Verde Valle" maxlength="30">
+              </label>
+
+              <label class="campo">
+                <span>Categoría *</span>
+                <select id="categoriaProducto"></select>
+              </label>
+
+              <label class="campo">
+                <span>Contenido / presentación</span>
+                <input type="text" id="contenidoProducto" placeholder="Ej. 1 kg, 600 ml" maxlength="20">
+              </label>
+
+              <label class="campo">
+                <span>Unidad de venta</span>
+                <select id="unidadProducto"></select>
+              </label>
+
+              <label class="campo">
+                <span>Precio de compra *</span>
+                <div class="input-prefijo"><i>$</i><input type="number" id="compraProducto" min="0" step="0.5" placeholder="0.00"></div>
+              </label>
+
+              <label class="campo">
+                <span>Precio de venta *</span>
+                <div class="input-prefijo"><i>$</i><input type="number" id="ventaProducto" min="0" step="0.5" placeholder="0.00"></div>
+              </label>
+
+              <label class="campo">
+                <span>Stock actual *</span>
+                <input type="number" id="stockProducto" min="0" step="1" placeholder="0">
+              </label>
+
+              <label class="campo">
+                <span>Stock mínimo *</span>
+                <input type="number" id="minimoProducto" min="0" step="1" placeholder="0">
+              </label>
+
+              <label class="campo">
+                <span>Proveedor</span>
+                <input type="text" id="proveedorProducto" placeholder="Ej. Distribuidora La Central" maxlength="40">
+              </label>
+
+              <label class="campo">
+                <span>Fecha de caducidad</span>
+                <input type="date" id="caducidadProducto">
+              </label>
+            </div>
+
+            <p class="margen-preview" id="margenPreview"><i class="fa-solid fa-calculator"></i> Escribe los precios para calcular la ganancia.</p>
+
+            <div class="form-acciones">
+              <button type="button" class="btn btn-fantasma" id="btnCancelarEdicion" hidden>
+                <i class="fa-solid fa-xmark"></i> Cancelar edición
+              </button>
+              <button type="submit" class="btn btn-primario" id="btnGuardar">
+                <i class="fa-solid fa-floppy-disk"></i> Guardar producto
+              </button>
+            </div>
+          </form>
+        </article>
+
+        <!-- Balance: lo que sale vs lo que se queda -->
+        <article class="card">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-scale-balanced"></i> Sale vs. se queda</h3>
+            <span class="ayuda">Unidades vendidas contra unidades en anaquel</span>
+          </div>
+          <div id="balance"></div>
+        </article>
+      </div>
+
+      <!-- Inventario completo -->
+      <article class="card">
+        <div class="card-head">
+          <h3><i class="fa-solid fa-boxes-stacked"></i> Inventario</h3>
+          <span class="ayuda" id="conteoInventario"></span>
+        </div>
+
+        <div class="toolbar">
+          <div class="buscador">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="search" id="buscarInventario" placeholder="Buscar por nombre, marca o código…">
+          </div>
+          <select id="filtroCategoria"></select>
+          <select id="filtroEstado">
+            <option value="todos">Todos los estados</option>
+            <option value="ok">Disponibles</option>
+            <option value="bajo">Stock bajo</option>
+            <option value="agotado">Agotados</option>
+          </select>
+        </div>
+
+        <div class="tabla-scroll">
+          <table class="tabla">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th class="num">Compra</th>
+                <th class="num">Venta</th>
+                <th class="num">Stock</th>
+                <th class="num">Mínimo</th>
+                <th class="num">Vendidos</th>
+                <th>Rotación</th>
+                <th>Estado</th>
+                <th class="acciones-col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tablaInventario"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Reportes rápidos -->
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-arrow-right-from-bracket"></i> Productos que han salido</h3>
+          </div>
+          <ul class="lista" id="listaSalidas"></ul>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-truck-ramp-box"></i> Por sustituir / surtir</h3>
+          </div>
+          <ul class="lista" id="listaReabastecer"></ul>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-arrow-trend-down"></i> Los que menos se venden</h3>
+          </div>
+          <ul class="lista" id="listaMenosVendidos"></ul>
+        </article>
+      </div>
+
+      <!-- Historial -->
+      <article class="card">
+        <div class="card-head">
+          <h3><i class="fa-solid fa-clock-rotate-left"></i> Historial de ventas</h3>
+          <span class="ayuda" id="resumenHistorial"></span>
+        </div>
+        <div id="historialVentas"></div>
+      </article>
+    </section>
+
+
+    <!-- =====================================================
+         SECCIÓN 2: PUNTO DE VENTA (STOCK + CUENTA DEL CLIENTE)
+         ===================================================== -->
+    <section id="vista-venta" class="vista">
+      <div class="pos">
+
+        <div class="pos-catalogo">
+          <div class="encabezado-vista">
+            <div>
+              <h2>Punto de venta</h2>
+              <p>Toca un producto para agregarlo a la cuenta del cliente.</p>
+            </div>
+            <div class="pos-resumen" id="posResumen"></div>
+          </div>
+
+          <div class="toolbar">
+            <div class="buscador">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="search" id="buscarPOS" placeholder="Buscar producto…">
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="verAgotados" checked>
+              <span class="switch-pista"></span>
+              <span>Mostrar agotados</span>
+            </label>
+          </div>
+
+          <div class="chips" id="chipsCategorias"></div>
+          <div class="grid-productos" id="gridProductos"></div>
+        </div>
+
+        <!-- Cuenta del cliente -->
+        <aside class="pos-cuenta card">
+          <div class="card-head">
+            <h3><i class="fa-solid fa-receipt"></i> Cuenta del cliente</h3>
+            <span class="ayuda" id="folioActual"></span>
+          </div>
+
+          <div class="cuenta-items" id="cuentaItems"></div>
+
+          <div class="cuenta-totales">
+            <div class="fila"><span>Artículos</span><span id="cuentaArticulos">0</span></div>
+            <div class="fila total"><span>Total</span><span id="cuentaTotal">$0.00</span></div>
+
+            <label class="campo">
+              <span>Pagó con</span>
+              <div class="input-prefijo"><i>$</i><input type="number" id="pagoCon" min="0" step="0.5" placeholder="Monto recibido"></div>
+            </label>
+            <div class="pagos-rapidos">
+              <button type="button" data-pago="exacto">Exacto</button>
+              <button type="button" data-pago="50">$50</button>
+              <button type="button" data-pago="100">$100</button>
+              <button type="button" data-pago="200">$200</button>
+              <button type="button" data-pago="500">$500</button>
+            </div>
+            <div class="fila cambio" id="filaCambio"><span>Cambio</span><span id="cuentaCambio">$0.00</span></div>
+          </div>
+
+          <div class="cuenta-acciones">
+            <button class="btn btn-fantasma" id="btnVaciar"><i class="fa-solid fa-trash-can"></i> Vaciar</button>
+            <button class="btn btn-primario" id="btnCobrar"><i class="fa-solid fa-hand-holding-dollar"></i> Cobrar</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+
+  <!-- ================= VENTANAS EMERGENTES ================= -->
+
+  <!-- Confirmar (ej. eliminar) -->
+  <div class="modal" id="modalConfirmar">
+    <div class="modal-caja">
+      <div class="modal-icono peligro"><i class="fa-solid fa-trash-can"></i></div>
+      <h3 id="confirmarTitulo">¿Eliminar producto?</h3>
+      <p id="confirmarTexto"></p>
+      <div class="modal-acciones">
+        <button class="btn btn-fantasma" data-cerrar="modalConfirmar">Cancelar</button>
+        <button class="btn btn-peligro" id="btnConfirmar">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Surtir / reabastecer -->
+  <div class="modal" id="modalSurtir">
+    <div class="modal-caja">
+      <div class="modal-icono"><i class="fa-solid fa-truck-ramp-box"></i></div>
+      <h3>Surtir producto</h3>
+      <p id="surtirTexto"></p>
+      <label class="campo">
+        <span>Piezas que llegaron</span>
+        <input type="number" id="surtirCantidad" min="1" step="1">
+      </label>
+      <div class="modal-acciones">
+        <button class="btn btn-fantasma" data-cerrar="modalSurtir">Cancelar</button>
+        <button class="btn btn-primario" id="btnSurtir"><i class="fa-solid fa-plus"></i> Agregar al stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ticket de venta -->
+  <div class="modal" id="modalTicket">
+    <div class="modal-caja modal-ticket">
+      <div id="ticket"></div>
+      <div class="modal-acciones no-imprimir">
+        <button class="btn btn-fantasma" data-cerrar="modalTicket">Cerrar</button>
+        <button class="btn btn-primario" id="btnImprimir"><i class="fa-solid fa-print"></i> Imprimir ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Avisos -->
+  <div class="toasts" id="toasts"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
