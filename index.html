@@ -35,8 +35,14 @@
       </button>
     </nav>
 
-    <div class="fecha"><i class="fa-regular fa-calendar"></i><span id="fechaHoy"></span></div>
+    <div class="topbar-derecha">
+      <div class="conexion" id="estadoConexion"><i class="fa-solid fa-spinner fa-spin"></i><span>Conectando…</span></div>
+      <div class="fecha"><i class="fa-regular fa-calendar"></i><span id="fechaHoy"></span></div>
+    </div>
   </header>
+
+  <!-- Pantalla mientras se conecta con Supabase -->
+  <div class="pantalla-carga" id="pantallaCarga" hidden></div>
 
   <main>
 
@@ -345,6 +351,8 @@
   <!-- Avisos -->
   <div class="toasts" id="toasts"></div>
 
+  <!-- Librería de Supabase y programa principal -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="script.js"></script>
 </body>
 </html>

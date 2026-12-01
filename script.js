@@ -1,17 +1,22 @@
 /* =========================================================
    Abarrotes La Esquina — Control de stock y punto de venta
-   JavaScript puro + localStorage (los datos se guardan en el
-   navegador, igual que en proyectos anteriores).
+   JavaScript puro + Supabase (base de datos PostgreSQL en la nube).
+   Tablas: productos, ventas, venta_detalle  (ver base-de-datos.sql)
    ========================================================= */
 
 
 /* ---------------------------------------------------------
    1. CONFIGURACIÓN
    --------------------------------------------------------- */
-const NOMBRE_TIENDA   = "Abarrotes La Esquina";
-const CLAVE_PRODUCTOS = "abarrotes_productos";
-const CLAVE_VENTAS    = "abarrotes_ventas";
+const NOMBRE_TIENDA = "Abarrotes La Esquina";
 const DIAS_ALERTA_CADUCIDAD = 14;   // avisa si caduca en 14 días o menos
+
+// Conexión a Supabase (proyecto "abarrotes-stock").
+// La clave publicable está hecha para usarse en páginas web; la seguridad
+// la ponen las reglas (RLS) de la base de datos.
+const SUPABASE_URL = "https://ejsfsvjzxqahqcitzoxe.supabase.co";
+const SUPABASE_KEY = "sb_publishable_WP1RSmD2iFy2F-sxKtaXvw_pOtKilw9";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Categorías: ícono por defecto y color del fondo del ícono
 const CATEGORIAS = {
@@ -96,7 +101,6 @@ function esc(texto) {
 }
 
 function buscarProducto(id) { return productos.find((p) => p.id === id); }
-function nuevoId() { return "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 function siguienteCodigo() {
   const mayor = productos.reduce((m, p) => Math.max(m, parseInt((p.codigo || "").split("-")[1]) || 0), 0);
@@ -142,40 +146,113 @@ function sugerenciaPedido(p) { return Math.max(p.stockMinimo * 2 - p.stock, 1); 
 
 
 /* ---------------------------------------------------------
-   4. GUARDAR Y CARGAR (localStorage)
+   4. BASE DE DATOS (Supabase)
+   En la base las columnas usan guion_bajo (precio_venta) y en
+   JavaScript usamos camelCase (precioVenta); estas funciones traducen.
    --------------------------------------------------------- */
-function crearEjemplos() {
+function productoDesdeBD(f) {
+  return {
+    id: f.id, codigo: f.codigo, icono: f.icono, nombre: f.nombre, marca: f.marca,
+    categoria: f.categoria, contenido: f.contenido, unidad: f.unidad,
+    precioCompra: Number(f.precio_compra), precioVenta: Number(f.precio_venta),
+    stock: f.stock, stockMinimo: f.stock_minimo, vendidos: f.vendidos,
+    proveedor: f.proveedor, caducidad: f.caducidad || "",
+  };
+}
+
+function productoHaciaBD(p) {
+  return {
+    icono: p.icono, nombre: p.nombre, marca: p.marca, categoria: p.categoria,
+    contenido: p.contenido, unidad: p.unidad,
+    precio_compra: p.precioCompra, precio_venta: p.precioVenta,
+    stock: p.stock, stock_minimo: p.stockMinimo,
+    proveedor: p.proveedor, caducidad: p.caducidad || null,
+  };
+}
+
+function ventaDesdeBD(v) {
+  return {
+    folio: v.folio, fecha: v.fecha,
+    total: Number(v.total), pago: Number(v.pago), cambio: Number(v.cambio),
+    items: (v.venta_detalle || []).map((d) => ({
+      id: d.producto_id, icono: d.icono, nombre: d.nombre, contenido: d.contenido,
+      precio: Number(d.precio), cantidad: d.cantidad,
+    })),
+  };
+}
+
+// Los 30 productos de ejemplo en el formato de la base de datos
+function ejemplosParaBD() {
   return PRODUCTOS_EJEMPLO.map((f, i) => ({
-    id: "p" + (i + 1),
     codigo: "ABR-" + String(i + 1).padStart(3, "0"),
-    icono: f[0], nombre: f[1], marca: f[2], categoria: f[3],
-    contenido: f[4], unidad: f[5],
-    precioCompra: f[6], precioVenta: f[7],
-    stock: f[8], stockMinimo: f[9], vendidos: f[10],
+    icono: f[0], nombre: f[1], marca: f[2], categoria: f[3], contenido: f[4], unidad: f[5],
+    precio_compra: f[6], precio_venta: f[7], stock: f[8], stock_minimo: f[9], vendidos: f[10],
     proveedor: f[11], caducidad: f[12],
   }));
 }
 
-function cargarDatos() {
-  try {
-    const p = JSON.parse(localStorage.getItem(CLAVE_PRODUCTOS));
-    const v = JSON.parse(localStorage.getItem(CLAVE_VENTAS));
-    productos = Array.isArray(p) ? p : crearEjemplos();
-    ventas = Array.isArray(v) ? v : [];
-  } catch (e) {
-    productos = crearEjemplos();
-    ventas = [];
-  }
-  guardar();
+// Trae productos y las ventas recientes desde Supabase
+async function cargarDatos() {
+  const [rp, rv] = await Promise.all([
+    db.from("productos").select("*").order("creado_en", { ascending: false }).order("codigo"),
+    db.from("ventas").select("*, venta_detalle(*)").order("fecha", { ascending: false }).limit(100),
+  ]);
+  if (rp.error) throw rp.error;
+  if (rv.error) throw rv.error;
+  productos = rp.data.map(productoDesdeBD);
+  ventas = rv.data.map(ventaDesdeBD);
 }
 
-function guardar() {
+// Vuelve a leer la base y redibuja la página
+async function recargar() {
   try {
-    localStorage.setItem(CLAVE_PRODUCTOS, JSON.stringify(productos));
-    localStorage.setItem(CLAVE_VENTAS, JSON.stringify(ventas));
+    await cargarDatos();
+    renderTodo();
+    marcarConexion(true);
   } catch (e) {
-    console.warn("No se pudo guardar en localStorage", e);
+    errorBD(e);
   }
+}
+
+function errorBD(e) {
+  console.error(e);
+  marcarConexion(false);
+  toast(e?.message || "No se pudo conectar con la base de datos", "error");
+}
+
+function marcarConexion(ok) {
+  const el = $("#estadoConexion");
+  el.className = "conexion " + (ok ? "ok" : "mal");
+  el.innerHTML = ok
+    ? `<i class="fa-solid fa-database"></i><span>Conectado</span>`
+    : `<i class="fa-solid fa-plug-circle-xmark"></i><span>Sin conexión</span>`;
+}
+
+// Deshabilita un botón mientras se espera a la base de datos
+async function conBoton(boton, tarea, texto = "Guardando…") {
+  if (boton.disabled) return;
+  const html = boton.innerHTML;
+  boton.disabled = true;
+  boton.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${texto}`;
+  try { await tarea(); }
+  finally {
+    boton.disabled = false;
+    // si nadie cambió el texto del botón mientras tanto, regresa el original
+    if (boton.innerHTML.includes("fa-spinner")) boton.innerHTML = html;
+  }
+}
+
+// Tiempo real: si otra caja o computadora cambia algo, esta página se actualiza sola
+let temporizadorRealtime = null;
+function escucharCambios() {
+  const refrescar = () => {
+    clearTimeout(temporizadorRealtime);
+    temporizadorRealtime = setTimeout(recargar, 400);
+  };
+  db.channel("cambios-tienda")
+    .on("postgres_changes", { event: "*", schema: "public", table: "productos" }, refrescar)
+    .on("postgres_changes", { event: "*", schema: "public", table: "ventas" }, refrescar)
+    .subscribe();
 }
 
 
@@ -396,7 +473,7 @@ function renderMenosVendidos() {
 function renderHistorial() {
   const totalDinero = ventas.reduce((s, v) => s + v.total, 0);
   $("#resumenHistorial").textContent = ventas.length
-    ? `${ventas.length} ventas · ${fmt(totalDinero)} cobrados`
+    ? `Últimas ${ventas.length} ventas · ${fmt(totalDinero)} cobrados`
     : "";
 
   if (!ventas.length) {
@@ -475,7 +552,7 @@ function limpiarFormulario() {
   actualizarMargen();
 }
 
-function guardarProducto(evento) {
+async function guardarProducto(evento) {
   evento.preventDefault();
 
   const datos = {
@@ -511,18 +588,16 @@ function guardarProducto(evento) {
     p.contenido.toLowerCase() === datos.contenido.toLowerCase());
   if (duplicado) { toast(`Ya existe ese producto (${duplicado.codigo})`, "aviso"); return; }
 
-  if (editandoId) {
-    const p = buscarProducto(editandoId);
-    Object.assign(p, datos);
-    toast(`"${p.nombre}" se actualizó`);
-  } else {
-    productos.unshift({ id: nuevoId(), codigo: siguienteCodigo(), vendidos: 0, ...datos });
-    toast(`"${datos.nombre}" se agregó al inventario`);
-  }
+  await conBoton($("#btnGuardar"), async () => {
+    const respuesta = editandoId
+      ? await db.from("productos").update(productoHaciaBD(datos)).eq("id", editandoId)
+      : await db.from("productos").insert({ codigo: siguienteCodigo(), vendidos: 0, ...productoHaciaBD(datos) });
 
-  guardar();
-  limpiarFormulario();
-  renderTodo();
+    if (respuesta.error) { errorBD(respuesta.error); return; }
+    toast(editandoId ? `"${datos.nombre}" se actualizó` : `"${datos.nombre}" se agregó al inventario`);
+    limpiarFormulario();
+    await recargar();
+  });
 }
 
 function editarProducto(id) {
@@ -558,13 +633,13 @@ function eliminarProducto(id) {
   confirmar("¿Eliminar producto?",
     `Se quitará "${p.nombre} ${p.contenido}" del inventario. Esta acción no se puede deshacer.`,
     "Sí, eliminar",
-    () => {
-      productos = productos.filter((x) => x.id !== id);
+    async () => {
+      const { error } = await db.from("productos").delete().eq("id", id);
+      if (error) { errorBD(error); return; }
       carrito = carrito.filter((x) => x.id !== id);
       if (editandoId === id) limpiarFormulario();
-      guardar();
-      renderTodo();
       toast(`"${p.nombre}" se eliminó`);
+      await recargar();
     });
 }
 
@@ -578,15 +653,18 @@ function abrirSurtir(id) {
   setTimeout(() => $("#surtirCantidad").select(), 50);
 }
 
-function confirmarSurtir() {
+async function confirmarSurtir() {
   const p = buscarProducto(surtiendoId);
   const cantidad = parseInt($("#surtirCantidad").value);
   if (!p || isNaN(cantidad) || cantidad <= 0) { toast("Escribe una cantidad válida", "error"); return; }
-  p.stock += cantidad;
-  guardar();
-  cerrarModal("modalSurtir");
-  renderTodo();
-  toast(`+${cantidad} piezas de "${p.nombre}" (ahora hay ${p.stock})`);
+
+  await conBoton($("#btnSurtir"), async () => {
+    const { data: nuevoStock, error } = await db.rpc("surtir_producto", { p_id: p.id, p_cantidad: cantidad });
+    if (error) { errorBD(error); return; }
+    cerrarModal("modalSurtir");
+    toast(`+${cantidad} piezas de "${p.nombre}" (ahora hay ${nuevoStock})`);
+    await recargar();
+  });
 }
 
 
@@ -680,7 +758,7 @@ function renderCuenta() {
   const piezas = carrito.reduce((s, it) => s + it.cantidad, 0);
   const total = totalCuenta();
 
-  $("#folioActual").textContent = "Folio " + siguienteFolio();
+  $("#folioActual").textContent = "Siguiente: " + siguienteFolio();
   $("#cuentaArticulos").textContent = piezas;
   $("#cuentaTotal").textContent = fmt(total);
   $("#badgeCarrito").hidden = piezas === 0;
@@ -728,49 +806,42 @@ function actualizarCambio() {
   }
 }
 
-function siguienteFolio() { return "V-" + String(ventas.length + 1).padStart(4, "0"); }
+// Folio aproximado de la próxima venta (el definitivo lo asigna la base de datos)
+function siguienteFolio() {
+  const ultimo = parseInt((ventas[0]?.folio || "V-0").split("-")[1]) || 0;
+  return "V-" + String(ultimo + 1).padStart(4, "0");
+}
 
-function cobrar() {
+async function cobrar() {
   if (!carrito.length) { toast("Agrega productos a la cuenta", "aviso"); return; }
   const total = totalCuenta();
   const pagoEscrito = parseFloat($("#pagoCon").value);
   const pago = isNaN(pagoEscrito) || pagoEscrito === 0 ? total : pagoEscrito; // vacío = pago exacto
   if (pago < total) { toast(`Faltan ${fmt(total - pago)} para completar el pago`, "error"); return; }
 
-  // Verifica que siga habiendo stock suficiente
-  for (const it of carrito) {
-    const p = buscarProducto(it.id);
-    if (it.cantidad > p.stock) { toast(`Ya no hay suficiente "${p.nombre}"`, "error"); return; }
-  }
+  await conBoton($("#btnCobrar"), async () => {
+    // La función registrar_venta (en Supabase) revisa el stock, lo descuenta,
+    // suma a "vendidos" y guarda el ticket, todo en un solo paso.
+    const { data, error } = await db.rpc("registrar_venta", {
+      p_items: carrito.map((it) => ({ id: it.id, cantidad: it.cantidad })),
+      p_pago: pago,
+    });
+    if (error) { errorBD(error); await recargar(); return; }
 
-  // Descuenta del stock y suma a vendidos (la mercancía "sale")
-  const items = carrito.map((it) => {
-    const p = buscarProducto(it.id);
-    p.stock -= it.cantidad;
-    p.vendidos += it.cantidad;
-    return { id: p.id, icono: p.icono, nombre: p.nombre, contenido: p.contenido, precio: p.precioVenta, cantidad: it.cantidad };
-  });
+    const idsVendidos = carrito.map((it) => it.id);
+    carrito = [];
+    $("#pagoCon").value = "";
+    await recargar();
 
-  const venta = {
-    folio: siguienteFolio(),
-    fecha: new Date().toISOString(),
-    items, total, pago,
-    cambio: pago - total,
-  };
-  ventas.unshift(venta);
-  guardar();
+    const venta = ventas.find((v) => v.folio === data.folio);
+    if (venta) mostrarTicket(venta);
 
-  // Avisa si algún producto se agotó o quedó bajo con esta venta
-  const alertas = items.map((it) => buscarProducto(it.id)).filter((p) => estadoDe(p) !== "ok");
-
-  carrito = [];
-  $("#pagoCon").value = "";
-  renderTodo();
-  mostrarTicket(venta);
-
-  if (alertas.length) {
-    setTimeout(() => toast(`${alertas.length} producto(s) quedaron por surtir`, "aviso"), 600);
-  }
+    // Avisa si algún producto se agotó o quedó bajo con esta venta
+    const alertas = idsVendidos.map(buscarProducto).filter((p) => p && estadoDe(p) !== "ok");
+    if (alertas.length) {
+      setTimeout(() => toast(`${alertas.length} producto(s) quedaron por surtir`, "aviso"), 600);
+    }
+  }, "Cobrando…");
 }
 
 function vaciarCuenta() {
@@ -869,14 +940,13 @@ function conectarEventos() {
     confirmar("¿Restaurar los 30 productos de ejemplo?",
       "Se borrará el inventario actual y el historial de ventas.",
       "Sí, restaurar",
-      () => {
-        productos = crearEjemplos();
-        ventas = [];
+      async () => {
+        const { error } = await db.rpc("restaurar_ejemplos", { p_productos: ejemplosParaBD() });
+        if (error) { errorBD(error); return; }
         carrito = [];
-        guardar();
         limpiarFormulario();
-        renderTodo();
         toast("Se restauraron los productos de ejemplo");
+        await recargar();
       });
   });
 
@@ -924,15 +994,34 @@ function conectarEventos() {
 /* ---------------------------------------------------------
    11. INICIO
    --------------------------------------------------------- */
+async function iniciar() {
+  const pantalla = $("#pantallaCarga");
+  pantalla.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><p>Conectando con la base de datos…</p>`;
+  pantalla.hidden = false;
+  try {
+    await cargarDatos();
+    limpiarFormulario();
+    renderTodo();
+    marcarConexion(true);
+    pantalla.hidden = true;
+  } catch (e) {
+    console.error(e);
+    marcarConexion(false);
+    pantalla.innerHTML = `
+      <i class="fa-solid fa-plug-circle-xmark"></i>
+      <p><b>No se pudo conectar con Supabase.</b><br>${esc(e?.message || "Revisa tu conexión a internet.")}</p>
+      <button class="btn btn-primario" onclick="iniciar()"><i class="fa-solid fa-rotate-right"></i> Reintentar</button>`;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   document.title = `${NOMBRE_TIENDA} · Control de Stock`;
   $("#nombreTienda").textContent = NOMBRE_TIENDA;
   const hoy = new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("#fechaHoy").textContent = hoy.charAt(0).toUpperCase() + hoy.slice(1);
 
-  cargarDatos();
   llenarSelects();
-  limpiarFormulario();
   conectarEventos();
-  renderTodo();
+  iniciar();
+  escucharCambios();
 });
